@@ -1,7 +1,7 @@
 """
-👑 COMMANDER AI COUNCIL — v5.1 "ROYAL GOLD LAB"
+👑 COMMANDER AI COUNCIL — v5.2 "ROYAL GOLD LAB"
 =================================================
-NAYA IN v5.1 (ROYAL GOLD RETHEME + VOICE FIX)
+NAYA IN v5.2 (CHAT RESPONSE + API DIAGNOSTICS FIX)
 ---------------------------------------------
 - Naya ROYAL GOLD theme: midnight-gold shell, amber HUD accents, champagne tints
 - VOICE SYSTEM banner: agar voice packages missing hon to app upar bara red
@@ -106,7 +106,7 @@ MAX_RETRIES = 3        # har AI call kitni baar retry ho
 HISTORY_LIMIT = 16     # API ko kitne purane messages context mein bhejne hain
 DATA_DIR = "council_data"
 SESSION_FILE = os.path.join(DATA_DIR, "session.json")
-APP_VERSION = "v5.1"
+APP_VERSION = "v5.2"
 
 HEADERS = {
     "Authorization": f"Bearer {API_KEY}",
@@ -117,6 +117,7 @@ HEADERS = {
 
 ERROR_MARKERS = (
     "⚠️ **API ERROR",
+    "⚠️ **AI ERROR",
     "⚠️ **STREAM ERROR",
     "⚠️ **Connection error",
     "⚠️ **OPENROUTER",
@@ -1021,7 +1022,11 @@ def _ai_payload(system_prompt, user_prompt, history=None, stream=False):
 def ask_ai(system_prompt, user_prompt, history=None):
     """Non-streaming AI call — retry logic ke sath (429/timeout/5xx)."""
     if not API_KEY:
-        raise RuntimeError("OPENROUTER_API_KEY .env file mein nahi mili.")
+        raise RuntimeError(
+            "OPENROUTER_API_KEY load nahi hui. Local PC par project folder ki "
+            ".env file check karein. Streamlit Cloud par App → Settings → Secrets "
+            "mein OPENROUTER_API_KEY set karein. API key chat mein share na karein."
+        )
 
     st.session_state.api_calls += 1
     payload = _ai_payload(system_prompt, user_prompt, history)
@@ -1459,21 +1464,50 @@ with st.sidebar:
     else:
         st.error("API key missing in .env")
 
+    if "custom_model" not in st.session_state:
+        st.session_state.custom_model = (
+            "" if DEFAULT_MODEL in MODEL_OPTIONS else DEFAULT_MODEL
+        )
+    selected_default_index = (
+        MODEL_OPTIONS.index(DEFAULT_MODEL) if DEFAULT_MODEL in MODEL_OPTIONS else 0
+    )
     st.session_state.model_choice = st.selectbox(
-        "OpenRouter model", MODEL_OPTIONS, index=0,
+        "OpenRouter model", MODEL_OPTIONS, index=selected_default_index,
         help="Free models par rate limits hoti hain — app khud retry karta hai.",
     )
     st.text_input(
         "CUSTOM MODEL ID (optional)",
         key="custom_model",
         placeholder="vendor/model:free",
+        help="Agar OPENROUTER_MODEL environment/secrets mein custom ID set hai, "
+             "woh yahan prefill ho jayegi.",
     )
     st.code(current_model(), language="text")
     st.caption(
         "Chaaron agents same model use karte hain, lekin har ek ka apna "
-        "specialist role prompt aur apni history hai. 404 aaye to "
-        "openrouter.ai/models se latest ID CUSTOM mein daal dein."
+        "specialist role prompt aur apni history hai. Model ID current honi "
+        "chahiye aur OpenRouter account par available honi chahiye."
     )
+
+    if st.button("🧪 TEST OPENROUTER CONNECTION", use_container_width=True):
+        if not API_KEY:
+            st.error(
+                "API key load nahi hui. Local `.env` ya Streamlit Cloud "
+                "Settings → Secrets check karein."
+            )
+        else:
+            try:
+                with st.spinner("OpenRouter se test response aa raha hai..."):
+                    test_answer = ask_ai(
+                        "You are a connection test. Reply with exactly: CONNECTION OK.",
+                        "Connection test. Reply with exactly: CONNECTION OK."
+                    )
+                st.success("OpenRouter connection successful.")
+                st.caption(f"Model: {current_model()}")
+                st.code(test_answer[:300])
+            except Exception as api_exc:
+                st.error("OpenRouter connection test failed.")
+                st.code(str(api_exc)[:1200])
 
     st.divider()
 
@@ -1820,9 +1854,9 @@ with tabs[0]:
         set_agent_state(selected_agent, "working", "Direct channel par reply")
         try:
             with st.chat_message("assistant"):
-                answer = st.write_stream(
-                    ask_ai_stream(info["prompt"], effective_prompt, history[:-1])
-                )
+                with st.spinner(f"{selected_agent} soch raha hai..."):
+                    answer = ask_ai(info["prompt"], effective_prompt, history[:-1])
+                st.markdown(answer)
             if is_error_text(answer):
                 log_activity(f"{selected_agent} error in individual channel")
                 set_agent_state(selected_agent, "error", "Channel reply failed")
@@ -1831,12 +1865,16 @@ with tabs[0]:
                 set_agent_state(selected_agent, "done", "Channel reply complete")
             history.append({"role": "assistant", "content": answer})
         except Exception as exc:
+            error_message = f"⚠️ **AI ERROR:** {exc}"
+            with st.chat_message("assistant"):
+                st.error(f"{selected_agent} ka response nahi aa saka.")
+                st.markdown(str(exc))
             history.append({
                 "role": "assistant",
-                "content": f"⚠️ **{selected_agent} error:** {exc}",
+                "content": error_message,
             })
             set_agent_state(selected_agent, "error", "Channel reply failed")
-            log_activity(f"{selected_agent} error in individual channel")
+            log_activity(f"{selected_agent} API error in individual channel")
         save_session()
         if not is_error_text(history[-1]["content"]) and st.session_state.get("auto_speak", True):
             st.session_state["speak_now"] = selected_agent
