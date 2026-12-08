@@ -1,16 +1,16 @@
 """
-👑 COMMANDER AI COUNCIL — v5.2 "ROYAL GOLD LAB"
+👑 COMMANDER AI COUNCIL — v5.4 "NEON CYBER COMMAND"
 =================================================
-NAYA IN v5.2 (CHAT RESPONSE + API DIAGNOSTICS FIX)
+NAYA IN v5.4 (FULL-WIDTH LAYOUT + ENHANCED HUD ANIMATION)
 ---------------------------------------------
-- Naya ROYAL GOLD theme: midnight-gold shell, amber HUD accents, champagne tints
+- New neon cyber theme: deep navy shell, cyan HUD accents, electric purple highlights
 - VOICE SYSTEM banner: agar voice packages missing hon to app upar bara red
   banner dikhaye ga (ghalti chhupi rahe gi nahi)
 - VOICE DOCTOR (sidebar): ek click mein streamlit version, gtts, mic library,
   aur Google TTS service — sab check ho jata hai
 - install_voice_fix.bat: PC par ek click install (voice packages ki takleef khatam)
 
-PICHLE UPGRADE — v5.0 (PRO LAB UI OVERHAUL)
+PICHLE UPGRADE — v5.0 (CYBER OPS UI OVERHAUL)
 ----------------------------------
 - HUD command bar: scan sweep, corner-cut panels, rotating badge ring
 - LIVE system ticker, CRT scanlines + lab dot-grid background
@@ -38,14 +38,15 @@ PICHLE UPGRADES (v4.1 UI + v4.0 engine)
 SETUP
 -----
 1) pip install -r requirements.txt
-   (naye: SpeechRecognition + gtts — voice ke liye)
+   (voice: SpeechRecognition + edge-tts; gTTS fallback)
 2) .env file: OPENROUTER_API_KEY=sk-or-v1-.....
-3) streamlit run app_upgraded.py
+3) streamlit run app.py
    Pehli baar browser mic permission mange ga — "Allow" karein.
    STT = Google free web speech (1 min tak ki clips best).
-   TTS = gTTS (internet zaroori, free, koi key nahi).
+   TTS = Edge neural voices (Uzma Urdu / Aria English); gTTS fallback.
 """
 
+import asyncio
 import html
 import io
 import json
@@ -74,6 +75,11 @@ try:
     from gtts import gTTS
 except ImportError:
     gTTS = None
+
+try:
+    import edge_tts
+except ImportError:
+    edge_tts = None
 
 load_dotenv(override=True)
 
@@ -106,7 +112,7 @@ MAX_RETRIES = 3        # har AI call kitni baar retry ho
 HISTORY_LIMIT = 16     # API ko kitne purane messages context mein bhejne hain
 DATA_DIR = "council_data"
 SESSION_FILE = os.path.join(DATA_DIR, "session.json")
-APP_VERSION = "v5.2"
+APP_VERSION = "v5.4"
 
 HEADERS = {
     "Authorization": f"Bearer {API_KEY}",
@@ -124,7 +130,7 @@ ERROR_MARKERS = (
 )
 
 st.set_page_config(
-    page_title="COMMANDER | ROYAL GOLD LAB",
+    page_title="COMMANDER | NEON CYBER COMMAND",
     page_icon="👑",
     layout="wide",
     initial_sidebar_state="expanded",
@@ -136,25 +142,25 @@ st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
 :root {
-  --cyan:#f2b23e; --violet:#9d7bff; --green:#3dffa2; --amber:#ffb84d; --red:#ff4d6d;
-  --line:rgba(242,178,62,.20); --txt:#fff2cf; --muted:#7e9bb8;
+  --cyan:#19e6ff; --violet:#9d7bff; --green:#3dffa2; --amber:#ffb84d; --red:#ff4d6d;
+  --line:rgba(25,230,255,.20); --txt:#eaf6ff; --muted:#7e9bb8;
   --mono:'JetBrains Mono',monospace; --hud:'Chakra Petch',sans-serif;
 }
 .stApp {
   background:
-    radial-gradient(1000px 500px at 12% -8%, rgba(242,178,62,.09), transparent 55%),
+    radial-gradient(1000px 500px at 12% -8%, rgba(25,230,255,.09), transparent 55%),
     radial-gradient(900px 480px at 88% -4%, rgba(157,123,255,.09), transparent 55%),
-    radial-gradient(1300px 700px at 50% 115%, rgba(242,178,62,.05), transparent 60%),
-    linear-gradient(180deg,#0d0a06 0%,#01040b 100%);
+    radial-gradient(1300px 700px at 50% 115%, rgba(25,230,255,.05), transparent 60%),
+    linear-gradient(180deg,#071321 0%,#01040b 100%);
   color:var(--txt);
 }
 /* lab dot-matrix grid */
 .stApp::before {
   content:""; position:fixed; inset:0; pointer-events:none; z-index:0;
   background-image:
-    radial-gradient(rgba(242,178,62,.10) 1px, transparent 1.4px),
-    linear-gradient(rgba(242,178,62,.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(242,178,62,.035) 1px, transparent 1px);
+    radial-gradient(rgba(25,230,255,.10) 1px, transparent 1.4px),
+    linear-gradient(rgba(25,230,255,.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(25,230,255,.035) 1px, transparent 1px);
   background-size:56px 56px, 34px 34px, 34px 34px;
   -webkit-mask-image:linear-gradient(180deg, black 0%, rgba(0,0,0,.5) 45%, transparent 90%);
   mask-image:linear-gradient(180deg, black 0%, rgba(0,0,0,.5) 45%, transparent 90%);
@@ -167,16 +173,16 @@ st.markdown("""
     radial-gradient(120% 90% at 50% 45%, transparent 62%, rgba(0,3,10,.42) 100%);
 }
 [data-testid="stSidebar"] {
-  background:linear-gradient(180deg,#0c0905,#0a0703);
-  border-right:1px solid rgba(242,178,62,.35);
+  background:linear-gradient(180deg,#08182b,#050d1c);
+  border-right:1px solid rgba(25,230,255,.35);
 }
 [data-testid="stSidebar"]::before {
   content:""; position:fixed; top:0; right:0; width:1px; height:100%;
-  background:linear-gradient(180deg,transparent, rgba(242,178,62,.55), rgba(157,123,255,.35), transparent);
+  background:linear-gradient(180deg,transparent, rgba(25,230,255,.55), rgba(157,123,255,.35), transparent);
 }
 [data-testid="stSidebar"] * { color:#eeddb6; }
 .block-container { max-width:1600px; padding-top:1.1rem; padding-bottom:2.2rem; }
-h1,h2,h3 { font-family:var(--hud) !important; letter-spacing:.06em; color:#ffe3a1 !important; text-transform:uppercase; }
+h1,h2,h3 { font-family:var(--hud) !important; letter-spacing:.06em; color:#d9faff !important; text-transform:uppercase; }
 p,li,label,span { font-family:'Inter',sans-serif; }
 [data-testid="stMarkdownContainer"] p code, [data-testid="stCode"] {
   font-family:var(--mono) !important;
@@ -187,13 +193,13 @@ p,li,label,span { font-family:'Inter',sans-serif; }
   position:relative; overflow:hidden; min-height:118px; box-sizing:border-box;
   display:flex; align-items:center; padding:20px 26px;
   background:linear-gradient(115deg, rgba(0,26,44,.96) 0%, rgba(6,14,38,.95) 60%, rgba(10,10,34,.94) 100%);
-  border:1px solid rgba(242,178,62,.55);
+  border:1px solid rgba(25,230,255,.55);
   clip-path:polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 30px 100%, 0 calc(100% - 30px));
-  box-shadow:0 14px 44px rgba(0,0,0,.45), 0 0 0 1px rgba(242,178,62,.08), inset 0 0 60px rgba(242,178,62,.04);
+  box-shadow:0 14px 44px rgba(0,0,0,.45), 0 0 0 1px rgba(25,230,255,.08), inset 0 0 60px rgba(25,230,255,.04);
 }
 .topbar::before {
   content:""; position:absolute; top:0; left:-40%; width:36%; height:100%;
-  background:linear-gradient(105deg, transparent, rgba(242,178,62,.10), transparent);
+  background:linear-gradient(105deg, transparent, rgba(25,230,255,.10), transparent);
   animation:hudsweep 5.5s linear infinite;
 }
 .topbar::after {
@@ -205,17 +211,17 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 .brand-badge {
   width:58px; height:58px; border-radius:4px; flex-shrink:0;
   display:flex; align-items:center; justify-content:center; font-size:26px;
-  background:linear-gradient(135deg, rgba(242,178,62,.16), rgba(157,123,255,.16));
-  border:1px solid rgba(242,178,62,.65); position:relative;
-  box-shadow:0 0 22px rgba(242,178,62,.25), inset 0 0 14px rgba(242,178,62,.12);
+  background:linear-gradient(135deg, rgba(25,230,255,.16), rgba(157,123,255,.16));
+  border:1px solid rgba(25,230,255,.65); position:relative;
+  box-shadow:0 0 22px rgba(25,230,255,.25), inset 0 0 14px rgba(25,230,255,.12);
 }
 .brand-badge::after {
-  content:""; position:absolute; inset:-6px; border:1px dashed rgba(242,178,62,.35);
+  content:""; position:absolute; inset:-6px; border:1px dashed rgba(25,230,255,.35);
   border-radius:6px; animation:spin 14s linear infinite;
 }
 .brand-title {
   font-family:var(--hud); font-size:23px; font-weight:700; letter-spacing:.10em;
-  color:#eaffff; text-shadow:0 0 16px rgba(242,178,62,.55);
+  color:#eaffff; text-shadow:0 0 16px rgba(25,230,255,.55);
 }
 .brand-title b { color:var(--cyan); }
 .brand-sub { font-family:var(--mono); font-size:9.5px; color:var(--muted); letter-spacing:.30em; margin-top:5px; }
@@ -230,7 +236,7 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 }
 .spill i { width:7px; height:7px; border-radius:50%; background:currentColor; }
 .sp-gray { color:#9db4c9; border-color:rgba(157,180,201,.4); background:rgba(157,180,201,.07); }
-.sp-cyan { color:#ffe3a1; border-color:rgba(242,178,62,.6); background:rgba(242,178,62,.09); text-shadow:0 0 8px rgba(242,178,62,.4); }
+.sp-cyan { color:#d9faff; border-color:rgba(25,230,255,.6); background:rgba(25,230,255,.09); text-shadow:0 0 8px rgba(25,230,255,.4); }
 .sp-cyan i { animation:pulse 1.4s infinite; }
 .sp-green { color:#7dffca; border-color:rgba(61,255,162,.5); background:rgba(61,255,162,.08); }
 .sp-amber { color:#ffd08a; border-color:rgba(255,184,77,.55); background:rgba(255,184,77,.08); }
@@ -243,7 +249,7 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 
 /* ============ TICKER BAR ============ */
 .ticker {
-  overflow:hidden; margin-top:8px; border:1px solid rgba(242,178,62,.28);
+  overflow:hidden; margin-top:8px; border:1px solid rgba(25,230,255,.28);
   border-left:3px solid var(--cyan); border-radius:2px;
   background:linear-gradient(90deg, rgba(0,30,48,.85), rgba(4,10,26,.85));
   padding:7px 0; position:relative;
@@ -251,8 +257,8 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 .ticker::before {
   content:"LIVE"; position:absolute; left:10px; top:50%; transform:translateY(-50%);
   font-family:var(--mono); font-size:8.5px; font-weight:800; letter-spacing:.2em;
-  color:#141004; background:var(--cyan); padding:2px 7px; z-index:2;
-  box-shadow:0 0 12px rgba(242,178,62,.6);
+  color:#03101d; background:var(--cyan); padding:2px 7px; z-index:2;
+  box-shadow:0 0 12px rgba(25,230,255,.6);
 }
 .ticker-track {
   display:inline-flex; gap:44px; white-space:nowrap; padding-left:88px;
@@ -271,21 +277,21 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 /* ============ LAB INSTRUMENT KPI CARDS ============ */
 .kpi {
   position:relative; overflow:hidden; border-radius:2px; padding:15px 17px;
-  background:linear-gradient(165deg, rgba(2,18,30,.92), rgba(15,10,4,.94));
-  border:1px solid rgba(242,178,62,.24);
+  background:linear-gradient(165deg, rgba(2,18,30,.92), rgba(8,13,31,.94));
+  border:1px solid rgba(25,230,255,.24);
   clip-path:polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
-  box-shadow:0 10px 30px rgba(0,0,0,.3), inset 0 0 30px rgba(242,178,62,.02);
+  box-shadow:0 10px 30px rgba(0,0,0,.3), inset 0 0 30px rgba(25,230,255,.02);
   transition:transform .25s ease, box-shadow .25s ease, border-color .25s ease;
 }
 .kpi::before {
   content:""; position:absolute; top:0; left:-30%; width:26%; height:100%;
-  background:linear-gradient(105deg, transparent, rgba(242,178,62,.07), transparent);
+  background:linear-gradient(105deg, transparent, rgba(25,230,255,.07), transparent);
   transition:none; opacity:0;
 }
-.kpi:hover { transform:translateY(-3px); border-color:rgba(242,178,62,.55); box-shadow:0 14px 36px rgba(0,0,0,.4), 0 0 18px rgba(242,178,62,.10); }
+.kpi:hover { transform:translateY(-3px); border-color:rgba(25,230,255,.55); box-shadow:0 14px 36px rgba(0,0,0,.4), 0 0 18px rgba(25,230,255,.10); }
 .kpi:hover::before { opacity:1; animation:hudsweep 1.4s linear infinite; }
-.kpi::after { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--tone,#f2b23e); box-shadow:0 0 10px var(--tone,#f2b23e); }
-.kpi-cyan { --tone:#f2b23e; } .kpi-violet { --tone:#9d7bff; }
+.kpi::after { content:""; position:absolute; left:0; top:0; bottom:0; width:3px; background:var(--tone,#19e6ff); box-shadow:0 0 10px var(--tone,#19e6ff); }
+.kpi-cyan { --tone:#19e6ff; } .kpi-violet { --tone:#9d7bff; }
 .kpi-green { --tone:#3dffa2; } .kpi-amber { --tone:#ffb84d; } .kpi-red { --tone:#ff4d6d; }
 .kpi-top { display:flex; justify-content:space-between; align-items:center; }
 .kpi-label {
@@ -294,12 +300,12 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 .kpi-ico {
   width:32px; height:32px; border-radius:3px; font-size:15px;
   display:flex; align-items:center; justify-content:center;
-  background:rgba(242,178,62,.08); border:1px solid rgba(242,178,62,.4);
-  box-shadow:inset 0 0 10px rgba(242,178,62,.08);
+  background:rgba(25,230,255,.08); border:1px solid rgba(25,230,255,.4);
+  box-shadow:inset 0 0 10px rgba(25,230,255,.08);
 }
 .kpi-val {
   font-family:var(--mono); font-size:17px; font-weight:700; letter-spacing:.02em;
-  color:#f0fcff; margin-top:10px; line-height:1.3; text-shadow:0 0 12px rgba(242,178,62,.25);
+  color:#f0fcff; margin-top:10px; line-height:1.3; text-shadow:0 0 12px rgba(25,230,255,.25);
 }
 .kpi-sub { font-family:var(--mono); font-size:9.5px; color:#6f8fac; margin-top:6px; letter-spacing:.06em; }
 
@@ -307,7 +313,7 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 .pipeline {
   display:flex; align-items:center; margin-top:4px; flex-wrap:wrap;
   background:linear-gradient(90deg, rgba(0,26,42,.75), rgba(4,10,26,.75));
-  border:1px solid rgba(242,178,62,.24); border-radius:2px; padding:13px 22px;
+  border:1px solid rgba(25,230,255,.24); border-radius:2px; padding:13px 22px;
   position:relative; overflow:hidden;
 }
 .pipeline::before {
@@ -323,11 +329,11 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 }
 .stage .lbl { font-family:var(--mono); font-size:9.5px; letter-spacing:.16em; color:#8ba7c0; }
 .stage.active .dot {
-  border-color:var(--cyan); color:#141004; background:var(--cyan);
-  box-shadow:0 0 16px rgba(242,178,62,.6); animation:pulse 1.5s infinite;
+  border-color:var(--cyan); color:#03101d; background:var(--cyan);
+  box-shadow:0 0 16px rgba(25,230,255,.6); animation:pulse 1.5s infinite;
 }
-.stage.active .lbl { color:#ffe3a1; text-shadow:0 0 8px rgba(242,178,62,.4); }
-.stage.done .dot { border-color:var(--green); color:#160f04; background:var(--green); box-shadow:0 0 12px rgba(61,255,162,.4); }
+.stage.active .lbl { color:#d9faff; text-shadow:0 0 8px rgba(25,230,255,.4); }
+.stage.done .dot { border-color:var(--green); color:#03101d; background:var(--green); box-shadow:0 0 12px rgba(61,255,162,.4); }
 .stage.done .lbl { color:#7dffca; }
 .p-line {
   width:34px; height:1px; margin:0 12px; border-radius:1px;
@@ -340,7 +346,7 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 .sec-bar {
   width:4px; height:30px; border-radius:1px;
   background:linear-gradient(180deg, var(--cyan), var(--violet));
-  box-shadow:0 0 10px rgba(242,178,62,.45);
+  box-shadow:0 0 10px rgba(25,230,255,.45);
 }
 .sec-title { font-family:var(--hud); font-size:14px; font-weight:700; color:#dceffb; letter-spacing:.12em; }
 .sec-title::before { content:"// "; color:var(--cyan); font-family:var(--mono); font-weight:700; }
@@ -349,28 +355,28 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 /* ============ HOLO ID AGENT CARDS ============ */
 .acard {
   position:relative; overflow:hidden; min-height:150px; padding:16px; border-radius:2px;
-  background:linear-gradient(150deg, rgba(24,17,5,.94), rgba(4,8,22,.95));
-  border:1px solid rgba(242,178,62,.30);
+  background:linear-gradient(150deg, rgba(8,24,44,.94), rgba(4,8,22,.95));
+  border:1px solid rgba(25,230,255,.30);
   clip-path:polygon(0 0, calc(100% - 18px) 0, 100% 18px, 100% 100%, 0 100%);
   transition:all .25s ease;
 }
 .acard::before {
   content:""; position:absolute; top:0; left:0; right:0; height:2px;
-  background:linear-gradient(90deg, transparent, rgba(242,178,62,.75), transparent);
+  background:linear-gradient(90deg, transparent, rgba(25,230,255,.75), transparent);
 }
 .acard::after {
   content:"ID-04"; position:absolute; right:10px; bottom:8px;
-  font-family:var(--mono); font-size:8px; letter-spacing:.3em; color:rgba(242,178,62,.4);
+  font-family:var(--mono); font-size:8px; letter-spacing:.3em; color:rgba(25,230,255,.4);
 }
 .acard:hover {
-  border-color:rgba(242,178,62,.65); transform:translateY(-4px);
-  box-shadow:0 16px 38px rgba(0,0,0,.45), 0 0 20px rgba(242,178,62,.12);
+  border-color:rgba(25,230,255,.65); transform:translateY(-4px);
+  box-shadow:0 16px 38px rgba(0,0,0,.45), 0 0 20px rgba(25,230,255,.12);
 }
 .acard-top { display:flex; justify-content:space-between; align-items:center; }
 .ava {
   width:44px; height:44px; border-radius:3px; display:flex; align-items:center; justify-content:center;
-  font-size:20px; background:rgba(242,178,62,.08); border:1px solid rgba(242,178,62,.5);
-  box-shadow:0 0 14px rgba(242,178,62,.18), inset 0 0 10px rgba(242,178,62,.08);
+  font-size:20px; background:rgba(25,230,255,.08); border:1px solid rgba(25,230,255,.5);
+  box-shadow:0 0 14px rgba(25,230,255,.18), inset 0 0 10px rgba(25,230,255,.08);
 }
 .alive { display:flex; align-items:center; gap:6px; font-family:var(--mono); font-size:9px; letter-spacing:.16em; }
 .alive i { width:7px; height:7px; border-radius:50%; background:var(--green); }
@@ -378,23 +384,23 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 .alive-done i { background:var(--green); box-shadow:0 0 8px var(--green); animation:pulse 1.8s infinite; }
 .alive-idle { color:#9db4c9; }
 .alive-idle i { background:#9db4c9; box-shadow:none; }
-.alive-working { color:#ffe3a1; }
+.alive-working { color:#d9faff; }
 .alive-working i { background:var(--cyan); box-shadow:0 0 9px var(--cyan); animation:pulse 1.1s infinite; }
 .alive-error { color:#ff8a9c; }
 .alive-error i { background:var(--red); box-shadow:0 0 8px var(--red); animation:pulse 1.1s infinite; }
 .aname {
-  font-family:var(--hud); font-size:15px; font-weight:700; color:#ffe3a1;
-  margin-top:13px; letter-spacing:.14em; text-shadow:0 0 10px rgba(242,178,62,.3);
+  font-family:var(--hud); font-size:15px; font-weight:700; color:#d9faff;
+  margin-top:13px; letter-spacing:.14em; text-shadow:0 0 10px rgba(25,230,255,.3);
 }
 .arole { font-family:var(--mono); font-size:10.5px; color:#9db6ce; margin-top:4px; letter-spacing:.08em; }
 .atask {
   font-family:var(--mono); font-size:10px; color:#7d99b5; margin-top:9px;
-  border-top:1px dashed rgba(242,178,62,.25); padding-top:7px;
+  border-top:1px dashed rgba(25,230,255,.25); padding-top:7px;
 }
 .chip {
   display:inline-block; font-family:var(--mono); font-size:9px; letter-spacing:.16em;
-  padding:4px 9px; border-radius:2px; border:1px solid rgba(242,178,62,.35);
-  color:#9fd8ea; margin-top:12px; background:rgba(242,178,62,.05);
+  padding:4px 9px; border-radius:2px; border:1px solid rgba(25,230,255,.35);
+  color:#9fd8ea; margin-top:12px; background:rgba(25,230,255,.05);
 }
 
 /* ============ TEAM FLOOR — REACTOR TILES ============ */
@@ -402,7 +408,7 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 @media (max-width:980px) { .tboard { grid-template-columns:repeat(2,1fr); } }
 .ttile {
   position:relative; overflow:hidden; border-radius:2px; padding:13px 14px;
-  background:linear-gradient(155deg, rgba(23,16,5,.94), rgba(15,9,4,.95));
+  background:linear-gradient(155deg, rgba(7,25,45,.94), rgba(15,9,4,.95));
   border:1px solid var(--line); transition:all .25s ease;
   clip-path:polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
 }
@@ -410,7 +416,7 @@ p,li,label,span { font-family:'Inter',sans-serif; }
   content:""; position:absolute; right:8px; top:8px; width:26px; height:3px;
   background:rgba(126,155,184,.25);
 }
-.ttile.st-working { border-color:rgba(242,178,62,.7); box-shadow:0 0 18px rgba(242,178,62,.20), inset 0 0 24px rgba(242,178,62,.05); }
+.ttile.st-working { border-color:rgba(25,230,255,.7); box-shadow:0 0 18px rgba(25,230,255,.20), inset 0 0 24px rgba(25,230,255,.05); }
 .ttile.st-working::before { background:var(--cyan); box-shadow:0 0 10px var(--cyan); animation:pulse 1.2s infinite; }
 .ttile.st-done { border-color:rgba(61,255,162,.55); }
 .ttile.st-done::before { background:var(--green); }
@@ -419,47 +425,47 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 .tt-top { display:flex; justify-content:space-between; align-items:center; }
 .tt-ava {
   width:36px; height:36px; border-radius:3px; display:flex; align-items:center; justify-content:center;
-  font-size:17px; background:rgba(242,178,62,.08); border:1px solid rgba(242,178,62,.45);
+  font-size:17px; background:rgba(25,230,255,.08); border:1px solid rgba(25,230,255,.45);
 }
 .tt-state {
   font-family:var(--mono); font-size:9px; letter-spacing:.18em; font-weight:700;
   padding:4px 9px; border-radius:2px; border:1px solid; white-space:nowrap;
 }
 .st-idle .tt-state { color:#9db4c9; border-color:rgba(157,180,201,.4); background:rgba(157,180,201,.06); }
-.st-working .tt-state { color:#ffe3a1; border-color:rgba(242,178,62,.65); background:rgba(242,178,62,.10); animation:pulse 1.3s infinite; }
+.st-working .tt-state { color:#d9faff; border-color:rgba(25,230,255,.65); background:rgba(25,230,255,.10); animation:pulse 1.3s infinite; }
 .st-done .tt-state { color:#7dffca; border-color:rgba(61,255,162,.5); background:rgba(61,255,162,.08); }
 .st-error .tt-state { color:#ff8a9c; border-color:rgba(255,77,109,.55); background:rgba(255,77,109,.08); }
 .tt-name {
-  font-family:var(--hud); font-size:13px; font-weight:700; color:#ffe3a1;
+  font-family:var(--hud); font-size:13px; font-weight:700; color:#d9faff;
   margin-top:10px; letter-spacing:.14em;
 }
 .tt-role { font-family:var(--mono); font-size:10px; color:#9db6ce; margin-top:3px; letter-spacing:.06em; }
 .tt-task {
   font-family:var(--mono); font-size:10px; color:#7d99b5; margin-top:8px;
-  border-top:1px dashed rgba(242,178,62,.22); padding-top:7px; min-height:26px;
+  border-top:1px dashed rgba(25,230,255,.22); padding-top:7px; min-height:26px;
 }
 
 /* ============ WAR ROOM — CONSOLE TIMELINE FEED ============ */
 .feedwrap { display:flex; flex-direction:column; gap:8px; }
 .tmsg {
   display:flex; gap:11px; padding:11px 13px; border-radius:0 8px 8px 0;
-  background:linear-gradient(90deg, color-mix(in srgb, var(--ac,#f2b23e) 9%, transparent), rgba(16,11,4,.86) 40%);
-  border:1px solid rgba(242,178,62,.16); border-left:2px solid var(--ac,#f2b23e);
+  background:linear-gradient(90deg, color-mix(in srgb, var(--ac,#19e6ff) 9%, transparent), rgba(16,11,4,.86) 40%);
+  border:1px solid rgba(25,230,255,.16); border-left:2px solid var(--ac,#19e6ff);
   position:relative;
 }
 .tmsg::before {
   content:""; position:absolute; left:-5px; top:16px; width:8px; height:8px;
-  border-radius:50%; background:var(--ac,#f2b23e); box-shadow:0 0 8px var(--ac,#f2b23e);
+  border-radius:50%; background:var(--ac,#19e6ff); box-shadow:0 0 8px var(--ac,#19e6ff);
 }
 .tmsg-ava {
   width:34px; height:34px; border-radius:3px; flex-shrink:0;
   display:flex; align-items:center; justify-content:center; font-size:15px;
-  background:rgba(0,0,0,.3); border:1px solid var(--ac,rgba(242,178,62,.5));
+  background:rgba(0,0,0,.3); border:1px solid var(--ac,rgba(25,230,255,.5));
 }
 .tmsg-body { flex:1; min-width:0; }
 .tmsg-head { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; }
 .tmsg-head b {
-  font-family:var(--hud); font-size:11.5px; color:var(--ac,#ffe3a1); letter-spacing:.12em;
+  font-family:var(--hud); font-size:11.5px; color:var(--ac,#d9faff); letter-spacing:.12em;
 }
 .tmsg-head span { font-family:var(--mono); font-size:9px; color:#7e9bb8; letter-spacing:.10em; }
 .tmsg-head time { margin-left:auto; font-family:var(--mono); font-size:9px; color:#54748f; letter-spacing:.10em; }
@@ -469,8 +475,8 @@ p,li,label,span { font-family:'Inter',sans-serif; }
   background:linear-gradient(90deg, rgba(126,155,184,.06), rgba(16,11,4,.7) 45%);
 }
 .tmsg-sync { border-color:rgba(157,123,255,.4); border-left-color:var(--ac,#9d7bff); background:linear-gradient(90deg, rgba(157,123,255,.08), rgba(8,6,26,.85) 45%); }
-.tmsg-brief { border-left-color:var(--ac,#f2b23e); }
-.tmsg-report { border-color:rgba(255,184,77,.35); border-left-color:var(--ac,#ffb84d); background:linear-gradient(90deg, rgba(255,184,77,.07), rgba(20,14,4,.8) 45%); }
+.tmsg-brief { border-left-color:var(--ac,#19e6ff); }
+.tmsg-report { border-color:rgba(255,184,77,.35); border-left-color:var(--ac,#ffb84d); background:linear-gradient(90deg, rgba(255,184,77,.07), rgba(7,20,38,.8) 45%); }
 .tmsg-alert { border-color:rgba(255,77,109,.4); border-left-color:var(--ac,#ff4d6d); background:linear-gradient(90deg, rgba(255,77,109,.08), rgba(22,6,12,.8) 45%); }
 .livedot {
   display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--green);
@@ -484,19 +490,19 @@ p,li,label,span { font-family:'Inter',sans-serif; }
 /* ============ SIDEBAR CONTROL DECK ============ */
 .sbrand {
   display:flex; gap:12px; align-items:center; padding:14px; border-radius:2px;
-  background:linear-gradient(120deg, rgba(242,178,62,.10), rgba(157,123,255,.10));
-  border:1px solid rgba(242,178,62,.45);
+  background:linear-gradient(120deg, rgba(25,230,255,.10), rgba(157,123,255,.10));
+  border:1px solid rgba(25,230,255,.45);
   clip-path:polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%);
-  box-shadow:inset 0 0 24px rgba(242,178,62,.05);
+  box-shadow:inset 0 0 24px rgba(25,230,255,.05);
 }
 .sbrand-badge {
   width:42px; height:42px; border-radius:3px; display:flex; align-items:center; justify-content:center;
-  font-size:20px; background:rgba(242,178,62,.12); border:1px solid rgba(242,178,62,.6);
-  box-shadow:0 0 14px rgba(242,178,62,.2);
+  font-size:20px; background:rgba(25,230,255,.12); border:1px solid rgba(25,230,255,.6);
+  box-shadow:0 0 14px rgba(25,230,255,.2);
 }
 .sbrand-title {
-  font-family:var(--hud); font-weight:700; font-size:16px; color:#ffe3a1; letter-spacing:.14em;
-  text-shadow:0 0 10px rgba(242,178,62,.35);
+  font-family:var(--hud); font-weight:700; font-size:16px; color:#d9faff; letter-spacing:.14em;
+  text-shadow:0 0 10px rgba(25,230,255,.35);
 }
 .sbrand-sub { font-family:var(--mono); font-size:8.5px; color:var(--muted); letter-spacing:.30em; margin-top:4px; }
 .slab {
@@ -504,71 +510,71 @@ p,li,label,span { font-family:'Inter',sans-serif; }
   margin:16px 0 6px; display:flex; align-items:center; gap:10px; font-weight:700;
 }
 .slab::before { content:"▸"; color:var(--cyan); }
-.slab:after { content:""; flex:1; height:1px; background:linear-gradient(90deg, rgba(242,178,62,.4), transparent); }
+.slab:after { content:""; flex:1; height:1px; background:linear-gradient(90deg, rgba(25,230,255,.4), transparent); }
 
 /* ============ PANELS & WIDGETS ============ */
 .panel {
-  background:linear-gradient(165deg, rgba(23,16,5,.88), rgba(15,10,4,.9));
-  border:1px solid rgba(242,178,62,.30); border-radius:2px; padding:17px;
+  background:linear-gradient(165deg, rgba(7,25,45,.88), rgba(8,13,31,.9));
+  border:1px solid rgba(25,230,255,.30); border-radius:2px; padding:17px;
   clip-path:polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
-  box-shadow:0 10px 30px rgba(0,0,0,.25), inset 0 0 30px rgba(242,178,62,.02);
+  box-shadow:0 10px 30px rgba(0,0,0,.25), inset 0 0 30px rgba(25,230,255,.02);
 }
 .stButton button, [data-testid="stDownloadButton"] button {
-  border-radius:0; border:1px solid rgba(242,178,62,.45);
-  background:linear-gradient(115deg, rgba(62,42,8,.9), rgba(10,16,44,.9));
-  color:#fff7e0; min-height:42px; font-weight:700; letter-spacing:.04em;
+  border-radius:0; border:1px solid rgba(25,230,255,.45);
+  background:linear-gradient(115deg, rgba(8,62,90,.9), rgba(10,16,44,.9));
+  color:#effbff; min-height:42px; font-weight:700; letter-spacing:.04em;
   font-family:var(--hud); text-transform:uppercase; font-size:12.5px;
   clip-path:polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
   transition:all .2s ease;
 }
 .stButton button:hover, [data-testid="stDownloadButton"] button:hover {
   border-color:var(--cyan); color:#fff;
-  box-shadow:0 0 20px rgba(242,178,62,.28), inset 0 0 14px rgba(242,178,62,.08);
+  box-shadow:0 0 20px rgba(25,230,255,.28), inset 0 0 14px rgba(25,230,255,.08);
 }
 .stButton button[kind="primary"] {
   background:linear-gradient(115deg, #a8771c 0%, #8a5f14 55%, #3d34a0 100%);
   border-color:var(--cyan); color:#fff;
 }
 .stButton button[kind="primary"]:hover {
-  box-shadow:0 0 26px rgba(242,178,62,.45), inset 0 0 18px rgba(242,178,62,.15);
+  box-shadow:0 0 26px rgba(25,230,255,.45), inset 0 0 18px rgba(25,230,255,.15);
 }
 .stChatMessage {
-  background:linear-gradient(165deg, rgba(1,18,32,.85), rgba(15,10,4,.88));
-  border:1px solid rgba(242,178,62,.20); border-radius:2px;
+  background:linear-gradient(165deg, rgba(1,18,32,.85), rgba(8,13,31,.88));
+  border:1px solid rgba(25,230,255,.20); border-radius:2px;
   box-shadow:0 6px 22px rgba(0,0,0,.3);
 }
 [data-testid="stChatInput"] {
-  background:rgba(23,16,5,.92); border:1px solid rgba(242,178,62,.42); border-radius:2px;
+  background:rgba(7,25,45,.92); border:1px solid rgba(25,230,255,.42); border-radius:2px;
 }
-[data-testid="stChatInput"] textarea { color:#fff7e0 !important; font-family:'Inter',sans-serif !important; }
+[data-testid="stChatInput"] textarea { color:#effbff !important; font-family:'Inter',sans-serif !important; }
 [data-testid="stChatInput"] button { color:var(--cyan); }
 [data-testid="stStatusWidget"] {
-  border:1px solid rgba(242,178,62,.35); border-radius:2px;
-  background:rgba(20,14,4,.8); font-family:var(--mono);
+  border:1px solid rgba(25,230,255,.35); border-radius:2px;
+  background:rgba(7,20,38,.8); font-family:var(--mono);
 }
 div[data-testid="stStatus"] {
-  border:1px solid rgba(242,178,62,.30); border-radius:2px;
-  background:rgba(20,14,4,.78); box-shadow:0 8px 26px rgba(0,0,0,.25);
+  border:1px solid rgba(25,230,255,.30); border-radius:2px;
+  background:rgba(7,20,38,.78); box-shadow:0 8px 26px rgba(0,0,0,.25);
 }
 div[data-testid="stExpander"] {
-  border:1px solid var(--line); border-radius:2px; background:rgba(20,14,4,.55);
+  border:1px solid var(--line); border-radius:2px; background:rgba(7,20,38,.55);
 }
-div[data-testid="stAlert"] { border-radius:2px; border-left:3px solid rgba(242,178,62,.6); }
+div[data-testid="stAlert"] { border-radius:2px; border-left:3px solid rgba(25,230,255,.6); }
 div[data-testid="stProgressBar"] > div > div {
   background:linear-gradient(90deg, var(--cyan), var(--violet));
-  box-shadow:0 0 10px rgba(242,178,62,.5);
+  box-shadow:0 0 10px rgba(25,230,255,.5);
 }
-[data-testid="stCode"] { border:1px solid var(--line); border-radius:2px; background:rgba(11,7,3,.85); }
+[data-testid="stCode"] { border:1px solid var(--line); border-radius:2px; background:rgba(4,13,26,.85); }
 [data-testid="stTextInput"] input, [data-testid="stTextArea"] textarea {
   background:rgba(1,8,16,.85); border:1px solid var(--line); border-radius:2px; color:var(--txt);
   font-family:'Inter',sans-serif;
 }
 [data-testid="stTextInput"] input:focus, [data-testid="stTextArea"] textarea:focus {
-  border-color:var(--cyan); box-shadow:0 0 12px rgba(242,178,62,.2);
+  border-color:var(--cyan); box-shadow:0 0 12px rgba(25,230,255,.2);
 }
 [data-testid="stAudio"] {
-  border:1px solid rgba(242,178,62,.35); border-radius:6px;
-  background:rgba(20,14,4,.85); padding:5px; box-shadow:inset 0 0 14px rgba(242,178,62,.05);
+  border:1px solid rgba(25,230,255,.35); border-radius:6px;
+  background:rgba(7,20,38,.85); padding:5px; box-shadow:inset 0 0 14px rgba(25,230,255,.05);
 }
 [data-testid="stSelectbox"] > div > div, [data-testid="stSlider"] {
   font-family:'Inter',sans-serif;
@@ -576,23 +582,23 @@ div[data-testid="stProgressBar"] > div > div {
 .small-muted { color:#7e9bb8; font-size:12px; }
 
 /* ============ HUD TAB NAV ============ */
-div[data-baseweb="tab-list"] { gap:8px; border-bottom:1px solid rgba(242,178,62,.22); }
+div[data-baseweb="tab-list"] { gap:8px; border-bottom:1px solid rgba(25,230,255,.22); }
 button[data-baseweb="tab"] {
-  background:rgba(0,20,34,.5); border:1px solid rgba(242,178,62,.16); border-radius:0;
+  background:rgba(0,20,34,.5); border:1px solid rgba(25,230,255,.16); border-radius:0;
   padding:8px 18px; color:#7e9bb8; font-size:12px; letter-spacing:.10em;
   font-family:var(--hud); text-transform:uppercase; font-weight:600;
   clip-path:polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
   transition:all .2s ease;
 }
-button[data-baseweb="tab"]:hover { color:#bfeaf6; border-color:rgba(242,178,62,.4); }
+button[data-baseweb="tab"]:hover { color:#bfeaf6; border-color:rgba(25,230,255,.4); }
 button[data-baseweb="tab"] p {
   color:inherit !important; font-family:var(--hud) !important;
 }
 button[data-baseweb="tab"][aria-selected="true"] {
-  background:linear-gradient(180deg, rgba(242,178,62,.13), rgba(242,178,62,.02)) !important;
-  border-color:rgba(242,178,62,.65) !important; color:#ffe3a1 !important;
-  box-shadow:inset 0 0 18px rgba(242,178,62,.08), 0 0 14px rgba(242,178,62,.12);
-  text-shadow:0 0 8px rgba(242,178,62,.4);
+  background:linear-gradient(180deg, rgba(25,230,255,.13), rgba(25,230,255,.02)) !important;
+  border-color:rgba(25,230,255,.65) !important; color:#d9faff !important;
+  box-shadow:inset 0 0 18px rgba(25,230,255,.08), 0 0 14px rgba(25,230,255,.12);
+  text-shadow:0 0 8px rgba(25,230,255,.4);
 }
 
 /* ============ FOOTER ============ */
@@ -600,78 +606,265 @@ button[data-baseweb="tab"][aria-selected="true"] {
   text-align:center; color:#6f8fac; font-family:var(--mono);
   font-size:10px; letter-spacing:.22em; padding:8px;
 }
-.foot span { margin:0 6px; color:rgba(242,178,62,.5); }
+.foot span { margin:0 6px; color:rgba(25,230,255,.5); }
 
 /* ============ SCROLLBAR ============ */
 ::-webkit-scrollbar { width:9px; height:9px; }
-::-webkit-scrollbar-track { background:#0b0804; }
+::-webkit-scrollbar-track { background:#030712; }
 ::-webkit-scrollbar-thumb {
-  background:linear-gradient(180deg, rgba(242,178,62,.4), rgba(157,123,255,.4));
+  background:linear-gradient(180deg, rgba(25,230,255,.4), rgba(157,123,255,.4));
   border-radius:2px;
 }
-::-webkit-scrollbar-thumb:hover { background:rgba(242,178,62,.7); }
+::-webkit-scrollbar-thumb:hover { background:rgba(25,230,255,.7); }
 /* ============ WIDGET DARK PATCH (v5.0) ============ */
 [data-testid="stHeader"] {
   background:rgba(1,4,11,.94) !important;
-  border-bottom:1px solid rgba(242,178,62,.18);
+  border-bottom:1px solid rgba(25,230,255,.18);
 }
 [data-testid="stToolbar"] { visibility:hidden; }
 [data-testid="stBottom"], [data-testid="stBottom"] > div {
   background:transparent !important;
 }
 [data-testid="stChatInput"], [data-testid="stChatInput"] > div {
-  background:rgba(23,16,5,.94) !important;
-  border:1px solid rgba(242,178,62,.42) !important;
+  background:rgba(7,25,45,.94) !important;
+  border:1px solid rgba(25,230,255,.42) !important;
   border-radius:2px !important;
 }
-[data-testid="stChatInput"] textarea { color:#fff7e0 !important; }
+[data-testid="stChatInput"] textarea { color:#effbff !important; }
 div[data-testid="stAlert"] {
-  background:rgba(20,14,4,.9) !important;
-  border:1px solid rgba(242,178,62,.28) !important;
-  border-left:3px solid rgba(242,178,62,.55) !important;
+  background:rgba(7,20,38,.9) !important;
+  border:1px solid rgba(25,230,255,.28) !important;
+  border-left:3px solid rgba(25,230,255,.55) !important;
   border-radius:2px !important;
 }
-div[data-testid="stAlert"] p { color:#fff2cf !important; }
+div[data-testid="stAlert"] p { color:#eaf6ff !important; }
 [data-baseweb="select"] > div {
-  background-color:rgba(14,10,4,.92) !important;
-  border-color:rgba(242,178,62,.4) !important;
-  color:#fff2cf !important;
+  background-color:rgba(6,18,34,.92) !important;
+  border-color:rgba(25,230,255,.4) !important;
+  color:#eaf6ff !important;
 }
-[data-baseweb="select"] svg { color:#ffe3a1; }
+[data-baseweb="select"] svg { color:#d9faff; }
 div[data-baseweb="popover"] > div {
-  background:rgba(14,10,4,.98) !important;
-  border:1px solid rgba(242,178,62,.4) !important;
+  background:rgba(6,18,34,.98) !important;
+  border:1px solid rgba(25,230,255,.4) !important;
 }
-div[data-baseweb="popover"] li, div[data-baseweb="popover"] [role="option"] { color:#fff2cf; }
-div[data-baseweb="popover"] [aria-selected="true"] { background:rgba(242,178,62,.15) !important; }
+div[data-baseweb="popover"] li, div[data-baseweb="popover"] [role="option"] { color:#eaf6ff; }
+div[data-baseweb="popover"] [aria-selected="true"] { background:rgba(25,230,255,.15) !important; }
 [data-testid="stCode"], [data-testid="stCode"] pre, [data-testid="stCode"] code {
-  background:rgba(11,7,3,.92) !important; color:#ffe3a1 !important;
-  border:1px solid rgba(242,178,62,.28);
+  background:rgba(4,13,26,.92) !important; color:#d9faff !important;
+  border:1px solid rgba(25,230,255,.28);
 }
 [data-testid="stTable"] th, [data-testid="stTable"] td {
-  background:rgba(14,10,4,.92) !important; color:#eeddb6 !important;
-  border-color:rgba(242,178,62,.2) !important;
+  background:rgba(6,18,34,.92) !important; color:#eeddb6 !important;
+  border-color:rgba(25,230,255,.2) !important;
 }
 [data-testid="stTable"] th {
-  color:#ffe3a1 !important; font-family:var(--mono); letter-spacing:.08em;
+  color:#d9faff !important; font-family:var(--mono); letter-spacing:.08em;
 }
 [data-testid="stSlider"] [role="slider"] {
-  background-color:var(--cyan) !important; border:2px solid rgba(242,178,62,.8);
-  box-shadow:0 0 8px rgba(242,178,62,.4);
+  background-color:var(--cyan) !important; border:2px solid rgba(25,230,255,.8);
+  box-shadow:0 0 8px rgba(25,230,255,.4);
 }
 [data-testid="stFileUploaderDropzone"] {
-  background:rgba(14,10,4,.9); border:1px dashed rgba(242,178,62,.35);
+  background:rgba(6,18,34,.9); border:1px dashed rgba(25,230,255,.35);
   border-radius:2px; color:#eeddb6;
 }
 [data-testid="stAudioInput"] {
-  background:rgba(20,14,4,.85); border:1px solid rgba(242,178,62,.35);
+  background:rgba(7,20,38,.85); border:1px solid rgba(25,230,255,.35);
   border-radius:2px;
 }
 [data-testid="stAudioInput"] button {
-  color:#ffe3a1; background:rgba(62,42,8,.9);
-  border:1px solid rgba(242,178,62,.4); border-radius:2px;
+  color:#d9faff; background:rgba(8,62,90,.9);
+  border:1px solid rgba(25,230,255,.4); border-radius:2px;
 }
-::selection { background:rgba(242,178,62,.35); color:#fff; }
+::selection { background:rgba(25,230,255,.35); color:#fff; }
+
+/* ===== v5.4 NEON CYBER COMMAND VISUAL SYSTEM ===== */
+:root {
+  --cyan:#19e6ff !important;
+  --violet:#a78bfa !important;
+  --green:#43f5b0 !important;
+  --amber:#ffb86b !important;
+  --red:#ff5577 !important;
+  --line:rgba(25,230,255,.22) !important;
+  --txt:#eaf6ff !important;
+  --muted:#8ca9c4 !important;
+}
+.stApp {
+  background:
+    radial-gradient(900px 520px at 10% -10%, rgba(25,230,255,.13), transparent 60%),
+    radial-gradient(850px 520px at 95% 0%, rgba(167,139,250,.15), transparent 58%),
+    radial-gradient(900px 540px at 50% 110%, rgba(14,116,190,.12), transparent 62%),
+    linear-gradient(180deg,#071321 0%,#030712 100%) !important;
+  color:#eaf6ff !important;
+}
+.stApp::before {
+  background-image:
+    radial-gradient(rgba(25,230,255,.11) 1px, transparent 1.5px),
+    linear-gradient(rgba(25,230,255,.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(25,230,255,.035) 1px, transparent 1px) !important;
+  background-size:44px 44px,44px 44px,44px 44px !important;
+  opacity:.7;
+}
+.stApp::after {
+  background:repeating-linear-gradient(0deg,rgba(180,230,255,.012) 0 1px,transparent 1px 5px),
+    radial-gradient(120% 90% at 50% 45%,transparent 65%,rgba(0,3,12,.35) 100%) !important;
+}
+[data-testid="stSidebar"] {
+  background:linear-gradient(180deg,#08182b 0%,#050d1c 100%) !important;
+  border-right:1px solid rgba(25,230,255,.34) !important;
+}
+[data-testid="stSidebar"] * { color:#dceeff; }
+.block-container { max-width:1780px !important; padding-top:1.2rem !important; }
+h1,h2,h3 { color:#dffaff !important; text-shadow:0 0 18px rgba(25,230,255,.12); }
+.topbar {
+  background:linear-gradient(112deg,rgba(7,30,55,.98),rgba(8,15,39,.97) 55%,rgba(25,16,57,.96)) !important;
+  border:1px solid rgba(25,230,255,.5) !important;
+  border-radius:16px !important;
+  clip-path:none !important;
+  min-height:132px !important;
+  box-shadow:0 18px 52px rgba(0,0,0,.42),0 0 28px rgba(25,230,255,.08),inset 0 0 45px rgba(25,230,255,.035) !important;
+}
+.topbar::after { background:linear-gradient(90deg,#19e6ff,#a78bfa,#43f5b0) !important; }
+.brand-badge,.ava,.tt-ava,.kpi-ico,.sbrand-badge {
+  background:linear-gradient(135deg,rgba(25,230,255,.13),rgba(167,139,250,.16)) !important;
+  border-color:rgba(25,230,255,.55) !important;
+  box-shadow:0 0 22px rgba(25,230,255,.13),inset 0 0 12px rgba(167,139,250,.08) !important;
+}
+.brand-title { color:#effcff !important; text-shadow:0 0 18px rgba(25,230,255,.25) !important; }
+.brand-title b { color:#19e6ff !important; }
+.brand-sub,.sec-sub,.kpi-sub { color:#87a8c6 !important; }
+.sp-cyan,.spill.sp-cyan { color:#aaf7ff !important; border-color:rgba(25,230,255,.6) !important; background:rgba(25,230,255,.08) !important; }
+.sp-green { color:#8bffd4 !important; border-color:rgba(67,245,176,.55) !important; }
+.ticker { background:linear-gradient(90deg,rgba(6,29,52,.95),rgba(15,12,42,.92)) !important; border-color:rgba(25,230,255,.30) !important; border-left-color:#19e6ff !important; border-radius:8px !important; }
+.ticker::before { background:#19e6ff !important; color:#03101d !important; box-shadow:0 0 14px rgba(25,230,255,.6) !important; }
+.tk-item { color:#b9e7fa !important; }
+.tk-item i { background:#19e6ff !important; box-shadow:0 0 9px #19e6ff !important; }
+.kpi,.acard,.ttile,.panel {
+  background:linear-gradient(150deg,rgba(9,30,52,.96),rgba(8,13,31,.97) 62%,rgba(20,15,48,.94)) !important;
+  border:1px solid rgba(25,230,255,.25) !important;
+  border-radius:13px !important;
+  clip-path:none !important;
+  box-shadow:0 12px 34px rgba(0,0,0,.30),inset 0 0 28px rgba(25,230,255,.025) !important;
+}
+.kpi:hover,.acard:hover,.ttile:hover { border-color:rgba(25,230,255,.65) !important; box-shadow:0 16px 38px rgba(0,0,0,.42),0 0 22px rgba(25,230,255,.10) !important; }
+.kpi::after { background:linear-gradient(180deg,#19e6ff,#a78bfa) !important; }
+.kpi-val,.aname,.tt-name { color:#e8fbff !important; text-shadow:0 0 12px rgba(25,230,255,.18) !important; }
+.kpi-ico { color:#e9fbff; }
+.acard::before { background:linear-gradient(90deg,transparent,#19e6ff,#a78bfa,transparent) !important; }
+.acard::after { color:rgba(25,230,255,.4) !important; }
+.arole,.tt-role,.atask,.tt-task { color:#91adc8 !important; }
+.atask,.tt-task { border-top-color:rgba(25,230,255,.25) !important; }
+.sec-bar { background:linear-gradient(180deg,#19e6ff,#a78bfa) !important; box-shadow:0 0 14px rgba(25,230,255,.35) !important; }
+.sec-title { color:#e3f8ff !important; }
+.sec-title::before { color:#19e6ff !important; }
+.pipeline { background:linear-gradient(100deg,rgba(6,28,50,.92),rgba(17,13,45,.9)) !important; border:1px solid rgba(25,230,255,.28) !important; border-radius:10px !important; }
+.pipeline::before { background:linear-gradient(90deg,#19e6ff,#a78bfa,transparent) !important; }
+.stage.active .dot { background:#19e6ff !important; border-color:#19e6ff !important; box-shadow:0 0 17px rgba(25,230,255,.6) !important; }
+.stage.active .lbl { color:#aaf7ff !important; }
+.stage.done .dot { background:#43f5b0 !important; }
+.spill { border-radius:6px !important; }
+.sbrand { background:linear-gradient(120deg,rgba(25,230,255,.10),rgba(167,139,250,.12)) !important; border-color:rgba(25,230,255,.35) !important; border-radius:12px !important; clip-path:none !important; }
+.sbrand-title { color:#e3faff !important; }
+.slab { color:#9beeff !important; }
+.slab::before { color:#19e6ff !important; }
+.slab:after { background:linear-gradient(90deg,rgba(25,230,255,.45),transparent) !important; }
+.stButton button,[data-testid="stDownloadButton"] button {
+  background:linear-gradient(110deg,rgba(9,62,90,.95),rgba(40,28,89,.95)) !important;
+  border:1px solid rgba(25,230,255,.48) !important;
+  border-radius:9px !important;
+  clip-path:none !important;
+  color:#eafaff !important;
+  box-shadow:0 7px 20px rgba(0,0,0,.24) !important;
+}
+.stButton button:hover,[data-testid="stDownloadButton"] button:hover { border-color:#19e6ff !important; box-shadow:0 0 22px rgba(25,230,255,.20) !important; }
+.stButton button[kind="primary"] { background:linear-gradient(110deg,#087d9a,#5541a8) !important; border-color:#19e6ff !important; }
+.stChatMessage { background:linear-gradient(145deg,rgba(8,30,51,.95),rgba(13,15,38,.96)) !important; border:1px solid rgba(25,230,255,.22) !important; border-radius:12px !important; }
+[data-testid="stChatInput"],[data-testid="stChatInput"]>div { background:rgba(7,23,42,.96) !important; border:1px solid rgba(25,230,255,.42) !important; border-radius:10px !important; }
+[data-testid="stChatInput"] textarea { color:#effcff !important; }
+button[data-baseweb="tab"] { background:rgba(6,27,49,.7) !important; border:1px solid rgba(25,230,255,.17) !important; border-radius:8px !important; clip-path:none !important; color:#8ca9c4 !important; }
+button[data-baseweb="tab"][aria-selected="true"] { background:linear-gradient(180deg,rgba(25,230,255,.16),rgba(167,139,250,.08)) !important; border-color:rgba(25,230,255,.58) !important; color:#dffaff !important; box-shadow:0 0 17px rgba(25,230,255,.09) !important; }
+button[data-baseweb="tab"] p { color:inherit !important; }
+[data-testid="stTextInput"] input,[data-testid="stTextArea"] textarea,[data-baseweb="select"]>div { background:rgba(5,17,33,.94) !important; color:#eaf6ff !important; border-color:rgba(25,230,255,.30) !important; border-radius:8px !important; }
+[data-testid="stAudio"],[data-testid="stAudioInput"] { border:1px solid rgba(25,230,255,.32) !important; border-radius:10px !important; background:rgba(7,22,41,.9) !important; }
+[data-testid="stAlert"] { border-radius:10px !important; }
+[data-testid="stStatusWidget"],div[data-testid="stStatus"],div[data-testid="stExpander"] { border-color:rgba(25,230,255,.24) !important; border-radius:10px !important; background:rgba(7,22,41,.83) !important; }
+[data-testid="stProgressBar"]>div>div { background:linear-gradient(90deg,#19e6ff,#a78bfa) !important; }
+.foot { color:#7195b3 !important; }
+::selection { background:rgba(25,230,255,.3) !important; color:#fff !important; }
+/* ===== v5.4 FULL-WIDTH LAYOUT + VISIBLE HUD MOTION ===== */
+/* Keep Streamlit's main canvas centered and use the available viewport. */
+[data-testid="stMainBlockContainer"],
+section.main > div.block-container,
+.block-container {
+  width:100% !important;
+  max-width:1880px !important;
+  margin-left:auto !important;
+  margin-right:auto !important;
+  padding-left:clamp(14px,2.2vw,38px) !important;
+  padding-right:clamp(14px,2.2vw,38px) !important;
+  box-sizing:border-box !important;
+}
+[data-testid="stAppViewContainer"] { width:100% !important; }
+section.main { width:100% !important; }
+[data-testid="stHorizontalBlock"] { gap:clamp(8px,1.2vw,20px) !important; }
+
+/* Make the hero/header and cards feel active, not static. */
+.stApp::before { animation: cyberGridDrift 34s linear infinite !important; }
+.topbar { animation: heroGlow 5s ease-in-out infinite alternate !important; }
+.topbar::before { animation:hudsweep 4.2s linear infinite !important; }
+.topbar::after { background-size:220% 100% !important; animation: edgeFlow 6s linear infinite !important; }
+.kpi { animation: cardBreathe 7s ease-in-out infinite; }
+.kpi:nth-child(2) { animation-delay:.7s; }
+.kpi:nth-child(3) { animation-delay:1.4s; }
+.kpi:nth-child(4) { animation-delay:2.1s; }
+.kpi:nth-child(5) { animation-delay:2.8s; }
+.acard { animation: agentFloat 6s ease-in-out infinite; }
+.acard:nth-child(2) { animation-delay:.5s; }
+.acard:nth-child(3) { animation-delay:1s; }
+.acard:nth-child(4) { animation-delay:1.5s; }
+.acard::before { background-size:220% 100% !important; animation: edgeFlow 5.5s linear infinite !important; }
+.pipeline::after {
+  content:""; position:absolute; top:0; bottom:0; left:-35%; width:28%; pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(25,230,255,.10),rgba(167,139,250,.13),transparent);
+  transform:skewX(-18deg); animation: pipelineSweep 6.5s ease-in-out infinite;
+}
+.pipeline { isolation:isolate; }
+.ticker-track { animation:tickmove 22s linear infinite !important; }
+.sp-cyan i,.sp-amber i,.sp-red i { animation:pulse 1.15s ease-in-out infinite !important; }
+.stButton button:focus-visible,[data-baseweb="tab"]:focus-visible { outline:2px solid #19e6ff !important; outline-offset:3px !important; }
+
+@keyframes cyberGridDrift {
+  0% { background-position:0 0,0 0,0 0; }
+  100% { background-position:44px 44px,88px 88px,88px 88px; }
+}
+@keyframes heroGlow {
+  from { box-shadow:0 18px 48px rgba(0,0,0,.38),0 0 14px rgba(25,230,255,.06),inset 0 0 35px rgba(25,230,255,.025); }
+  to { box-shadow:0 18px 52px rgba(0,0,0,.42),0 0 30px rgba(25,230,255,.16),inset 0 0 52px rgba(167,139,250,.055); }
+}
+@keyframes edgeFlow { 0% { background-position:0% 50%; } 100% { background-position:220% 50%; } }
+@keyframes cardBreathe {
+  0%,100% { box-shadow:0 12px 30px rgba(0,0,0,.28),inset 0 0 20px rgba(25,230,255,.018); }
+  50% { box-shadow:0 14px 34px rgba(0,0,0,.34),0 0 16px rgba(25,230,255,.075),inset 0 0 24px rgba(167,139,250,.035); }
+}
+@keyframes agentFloat { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-3px); } }
+@keyframes pipelineSweep { 0% { left:-35%; opacity:0; } 18% { opacity:1; } 70% { opacity:.7; } 100% { left:120%; opacity:0; } }
+
+@media (max-width:1200px) {
+  .block-container { padding-left:14px !important; padding-right:14px !important; }
+  .kpi-val { font-size:15px !important; }
+  .acard { min-height:142px !important; }
+}
+@media (max-width:900px) {
+  .brand-title { font-size:18px !important; }
+  .brand-sub { letter-spacing:.14em !important; }
+  .pillrow { gap:5px !important; }
+  .spill { font-size:8px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; scroll-behavior:auto !important; }
+}
+
 </style>
 """, unsafe_allow_html=True)
 
@@ -753,25 +946,25 @@ CLOCK_HTML = """
 .clockcard {
   height:118px; box-sizing:border-box; display:flex; flex-direction:column;
   justify-content:center; align-items:center; position:relative;
-  background:linear-gradient(160deg,rgba(24,17,5,.95),rgba(15,10,5,.94));
-  border:1px solid rgba(242,178,62,.55); border-radius:2px; padding:10px;
-  box-shadow:0 12px 34px rgba(0,0,0,.4), inset 0 0 24px rgba(242,178,62,.05);
+  background:linear-gradient(160deg,rgba(8,24,44,.95),rgba(15,10,5,.94));
+  border:1px solid rgba(25,230,255,.55); border-radius:2px; padding:10px;
+  box-shadow:0 12px 34px rgba(0,0,0,.4), inset 0 0 24px rgba(25,230,255,.05);
   clip-path:polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 16px 100%, 0 calc(100% - 16px));
 }
 .clockcard::before {
   content:"LAB CHRONO"; position:absolute; top:6px; left:10px;
   font-family:'JetBrains Mono',monospace; font-size:7px; letter-spacing:.26em;
-  color:rgba(242,178,62,.6);
+  color:rgba(25,230,255,.6);
 }
 .clockcard::after {
   content:""; position:absolute; right:8px; bottom:8px; width:22px; height:3px;
-  background:linear-gradient(90deg, rgba(242,178,62,.7), rgba(157,123,255,.7));
-  box-shadow:0 0 8px rgba(242,178,62,.5);
+  background:linear-gradient(90deg, rgba(25,230,255,.7), rgba(157,123,255,.7));
+  box-shadow:0 0 8px rgba(25,230,255,.5);
 }
 .cl-lab { font-size:9px; letter-spacing:.24em; color:#7e9bb8; font-family:'JetBrains Mono',monospace; }
 .cl-time {
-  font-family:'JetBrains Mono',monospace; font-size:23px; font-weight:800; color:#ffe3a1;
-  margin-top:9px; text-shadow:0 0 14px rgba(242,178,62,.5); font-variant-numeric:tabular-nums;
+  font-family:'JetBrains Mono',monospace; font-size:23px; font-weight:800; color:#d9faff;
+  margin-top:9px; text-shadow:0 0 14px rgba(25,230,255,.5); font-variant-numeric:tabular-nums;
 }
 .cl-sub { font-size:8.5px; letter-spacing:.16em; color:#7e9bb8; margin-top:8px; font-family:'JetBrains Mono',monospace; }
 </style>
@@ -805,7 +998,7 @@ AGENTS = {
         "prompt": """You are Semi, the Research Director in Commander's AI Council.
 Investigate questions carefully, separate verified facts from assumptions, explain sources or evidence when available, and identify missing information.
 Do not pretend to browse or access sources you have not actually accessed.
-Address the user as Commander. Reply in simple Roman Urdu, retaining technical English terms."""
+Address the user as Commander. Follow the selected response-language instruction exactly and preserve technical terms."""
     },
     "Leva": {
         "icon": "🛡️",
@@ -814,7 +1007,7 @@ Address the user as Commander. Reply in simple Roman Urdu, retaining technical E
         "prompt": """You are Leva, the Cybersecurity Chief specializing in defensive security and authorized offensive security.
 Give practical, technically accurate guidance for systems the user owns or is authorized to test.
 Explain commands before suggesting them. Never claim to have run tools or accessed a system.
-Address the user as Commander. Reply in simple Roman Urdu, retaining technical English terms."""
+Address the user as Commander. Follow the selected response-language instruction exactly and preserve technical terms."""
     },
     "Heen": {
         "icon": "🧠",
@@ -823,7 +1016,7 @@ Address the user as Commander. Reply in simple Roman Urdu, retaining technical E
         "prompt": """You are Heen, the Intelligence Analyst and critical reviewer.
 Check reasoning, identify weak assumptions, contradictions, risks, and alternative explanations.
 Be constructive and evidence-focused. Do not invent facts.
-Address the user as Commander. Reply in simple Roman Urdu, retaining technical English terms."""
+Address the user as Commander. Follow the selected response-language instruction exactly and preserve technical terms."""
     },
     "Aliya": {
         "icon": "👑",
@@ -832,7 +1025,7 @@ Address the user as Commander. Reply in simple Roman Urdu, retaining technical E
         "prompt": """You are Aliya, the Council Director.
 Coordinate the Council's findings, make a clear recommendation, explain trade-offs, and provide an actionable summary.
 Do not claim external actions were performed unless a tool actually performed them.
-Address the user as Commander. Reply in simple Roman Urdu, retaining technical English terms."""
+Address the user as Commander. Follow the selected response-language instruction exactly and preserve technical terms."""
     },
 }
 
@@ -844,7 +1037,7 @@ Commander ne ek task diya hai. Sirf EXECUTION PLAN banayein, execute NA karein. 
 3. RESOURCES / INFO NEEDED — checklist
 4. RISKS & LIMITATIONS — honest limits
 5. DELIVERABLE — Commander ko aakhir mein kya milega
-Do not claim external actions were performed. Reply in simple Roman Urdu with technical English terms."""
+Do not claim external actions were performed. Follow the selected response-language instruction and preserve technical terms."""
 
 SYNTHESIS_SUFFIX = """
 You are receiving the reviews of Semi, Leva, and Heen.
@@ -854,7 +1047,7 @@ Synthesize their findings into a final Council report with sections:
 3. DISAGREEMENTS RESOLVED (agar agents ikhtilaf karein to clearly resolve karein)
 4. RECOMMENDED ACTIONS (numbered)
 5. LIMITATIONS & SAFE NEXT STEPS
-Do not claim tools were run or external actions occurred. Reply in simple Roman Urdu with technical English terms."""
+Do not claim tools were run or external actions occurred. Follow the selected response-language instruction and preserve technical terms."""
 
 SYNC_PROMPT = AGENTS["Aliya"]["prompt"] + """
 
@@ -865,7 +1058,7 @@ SEMI: <ek line reaction>
 LEVA: <ek line reaction>
 HEEN: <ek line reaction>
 ALIYA: <ek line coordination / next step>
-Simple Roman Urdu, technical English terms allowed."""
+Follow the selected response-language instruction; technical English terms are allowed."""
 
 BRIEF_PROMPT = """You are the briefing officer of Commander's AI Council. Team members:
 SEMI — Research Director, LEVA — Cybersecurity Chief, HEEN — Intelligence Analyst, ALIYA — Council Director.
@@ -874,7 +1067,7 @@ SEMI: <ek line>
 LEVA: <ek line>
 HEEN: <ek line>
 ALIYA: <ek line>
-Simple Roman Urdu, technical English terms allowed. Commander se respectfully baat karein."""
+Follow the selected response-language instruction; technical English terms are allowed. Commander se respectfully baat karein."""
 
 # ================= STATE =================
 
@@ -1007,10 +1200,28 @@ def current_model():
     return custom or st.session_state.get("model_choice", DEFAULT_MODEL)
 
 
+def response_language_instruction():
+    """Selected language controls both the AI reply and its spoken voice."""
+    mode = st.session_state.get("response_language", "Pakistani Urdu")
+    if mode == "English":
+        return (
+            "\n\nRESPONSE LANGUAGE: Reply naturally and clearly in English. "
+            "Keep code, commands, file paths, and technical identifiers exact."
+        )
+    return (
+        "\n\nRESPONSE LANGUAGE: Reply in natural Pakistani Urdu using Urdu script "
+        "(اردو رسم الخط), not Roman Urdu. Keep standard cybersecurity and software "
+        "terms, product names, commands, code, and file paths in English exactly "
+        "where appropriate. Do not mix Hindi. Use short sentences and natural "
+        "Pakistani phrasing so the Urdu neural voice can pronounce it clearly."
+    )
+
+
 def _ai_payload(system_prompt, user_prompt, history=None, stream=False):
+    localized_system_prompt = system_prompt + response_language_instruction()
     payload = {
         "model": current_model(),
-        "messages": build_messages(system_prompt, user_prompt, history),
+        "messages": build_messages(localized_system_prompt, user_prompt, history),
         "temperature": float(st.session_state.get("temperature", 0.4)),
         "max_tokens": int(st.session_state.get("max_tokens", 1800)),
     }
@@ -1278,19 +1489,22 @@ def update_live(board_ph, feed_ph, label="TEAM LIVE — MISSION IN PROGRESS"):
 # ================= VOICE ENGINE =================
 
 STT_LANGUAGE_OPTIONS = {
-    "Urdu — ur-PK": "ur-PK",
-    "Hindi — hi-IN": "hi-IN",
-    "English — en-US": "en-US",
+    "Urdu — Pakistan": "ur-PK",
+    "English — US": "en-US",
 }
-TTS_LANGUAGE_OPTIONS = {
-    "English accent — en": "en",
-    "Hindi — hi": "hi",
+TTS_VOICE_OPTIONS = {
+    "Pakistani Urdu — Female (Uzma)": {
+        "voice": "ur-PK-UzmaNeural", "fallback_lang": "ur", "label": "Pakistani Urdu female neural voice",
+    },
+    "English — Female (Aria)": {
+        "voice": "en-US-AriaNeural", "fallback_lang": "en", "label": "English female neural voice",
+    },
 }
 VOICE_MAX_CHARS = 4500
 
 
 def transcribe_audio(audio_bytes, lang="ur-PK"):
-    """Recorded clip ko text mein convert karta hai (Google free web speech)."""
+    """Recorded clip ko selected language mein text mein convert karta hai."""
     if sr_lib is None:
         return None, "SpeechRecognition library nahi hai — `pip install SpeechRecognition`"
     try:
@@ -1301,9 +1515,9 @@ def transcribe_audio(audio_bytes, lang="ur-PK"):
         text = recognizer.recognize_google(audio_data, language=lang)
         return text.strip(), None
     except sr_lib.UnknownValueError:
-        return None, "Awaaz clear nahi thi — thora qareeb aa kar dobara boliye."
+        return None, "Awaaz clear nahi thi — mic ke qareeb aa kar dobara boliye."
     except sr_lib.RequestError:
-        return None, "Google speech service tak connection fail — internet check karein."
+        return None, "Speech recognition service tak connection fail — internet check karein."
     except Exception as exc:
         return None, (
             f"Audio process error ({exc.__class__.__name__}) — "
@@ -1312,59 +1526,116 @@ def transcribe_audio(audio_bytes, lang="ur-PK"):
 
 
 def clean_text_for_tts(text):
-    """Markdown symbols hata kar TTS ke liye saaf text banata hai."""
+    """Markdown ko saaf karta hai, magar Urdu/English punctuation ko preserve rakhta hai."""
     out_lines = []
-    for line in text.splitlines():
-        line = line.strip()
-        if line.startswith(("```", "---")):
+    in_code = False
+    for raw_line in text.splitlines():
+        line = raw_line.strip()
+        if line.startswith("```"):
+            in_code = not in_code
+            continue
+        if in_code or line in ("---", "***"):
             continue
         line = re.sub(r"`([^`]*)`", r"\1", line)
         line = re.sub(r"\*\*([^*]+)\*\*", r"\1", line)
-        line = line.lstrip("#*>|- ").strip()
+        line = re.sub(r"(?<!\*)\*([^*]+)\*", r"\1", line)
+        line = re.sub(r"^\s{0,3}#{1,6}\s*", "", line)
+        line = re.sub(r"^\s*[-*+]\s+", "", line)
+        line = re.sub(r"^\s*\d+[.)]\s+", "", line)
+        line = re.sub(r"\[(.*?)\]\((.*?)\)", r"\1", line)
         if line:
             out_lines.append(line)
-    return " ".join(out_lines)[:VOICE_MAX_CHARS].strip()
+    return "۔ ".join(out_lines)[:VOICE_MAX_CHARS].strip()
 
 
-def tts_audio_bytes(text, lang="en"):
-    """gTTS se mp3 bytes banata hai (internet zaroori, koi key nahi)."""
-    if gTTS is None:
-        raise RuntimeError("gtts library nahi hai")
+def _edge_tts_audio_bytes(text, voice):
+    """Microsoft Edge neural TTS ko MP3 bytes mein synthesize karta hai."""
+    async def collect_audio():
+        communicate = edge_tts.Communicate(
+            text=text,
+            voice=voice,
+            rate="-6%",
+            volume="+0%",
+            pitch="+0Hz",
+        )
+        audio = bytearray()
+        async for chunk in communicate.stream():
+            if chunk.get("type") == "audio":
+                audio.extend(chunk.get("data", b""))
+        if not audio:
+            raise RuntimeError("Neural TTS ne audio return nahi ki.")
+        return bytes(audio)
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(collect_audio())
+
+    # Safe fallback for environments where an event loop is already running.
+    import concurrent.futures
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(asyncio.run, collect_audio()).result(timeout=90)
+
+
+def _speech_language_for_text(text):
+    """Script detection protects saved Urdu messages if the user later switches to English."""
+    has_urdu_script = any("\u0600" <= char <= "\u06ff" for char in text)
+    if has_urdu_script:
+        return "Pakistani Urdu"
+    return st.session_state.get("response_language", "Pakistani Urdu")
+
+
+def tts_audio_bytes(text, lang=None):
+    """Prefer Urdu/English neural voices; keep gTTS as an offline-package fallback."""
     if not text:
         raise RuntimeError("TTS ke liye text khaali hai")
-    mp3_fp = io.BytesIO()
-    gTTS(text=text, lang=lang).write_to_fp(mp3_fp)
-    return mp3_fp.getvalue()
+    mode = _speech_language_for_text(text)
+    voice_config = TTS_VOICE_OPTIONS[
+        "English — Female (Aria)" if mode == "English"
+        else "Pakistani Urdu — Female (Uzma)"
+    ]
+
+    if edge_tts is not None:
+        return _edge_tts_audio_bytes(text, voice_config["voice"])
+
+    if gTTS is not None:
+        mp3_fp = io.BytesIO()
+        gTTS(text=text, lang=voice_config["fallback_lang"], slow=False).write_to_fp(mp3_fp)
+        return mp3_fp.getvalue()
+
+    raise RuntimeError("TTS engine missing — `pip install edge-tts gTTS` chalayein.")
 
 
 def render_voice_out(text, autoplay=True):
-    """Reply ko voice mein play karta hai (auto-speak ya button se)."""
-    if gTTS is None:
+    """Current reply language ke mutabiq natural neural voice play karta hai."""
+    if edge_tts is None and gTTS is None:
         st.warning(
-            "🔊 **Voice output band hai** — `gtts` library install nahi hai. "
-            "Apne venv mein `pip install gtts` run karein, phir app restart "
-            "karein (Ctrl+C kar ke dobara `streamlit run ...`)."
+            "🔊 **Voice output unavailable** — terminal mein "
+            "`pip install edge-tts gTTS` run karein, phir app restart karein."
         )
         return
     clean = clean_text_for_tts(text)
     if not clean:
         return
     try:
-        with st.spinner("🔊 Jawab voice mein tayyar ho raha hai..."):
-            data = tts_audio_bytes(clean, st.session_state.get("tts_lang", "en"))
+        mode = _speech_language_for_text(clean)
+        if edge_tts is not None:
+            voice_label = "Uzma • Pakistani Urdu" if mode != "English" else "Aria • English"
+        else:
+            voice_label = "Google TTS • Urdu fallback" if mode != "English" else "Google TTS • English fallback"
+        with st.spinner(f"🔊 {voice_label} voice tayyar ho rahi hai..."):
+            data = tts_audio_bytes(clean)
         try:
             st.audio(data, format="audio/mp3", autoplay=autoplay)
         except TypeError:
             st.audio(data, format="audio/mp3")
         st.caption(
-            "🔊 Agar awaaz khud na chale to player ka ▶ PLAY button dabayein "
-            "(browser pehli dafa allow karta hai)."
+            f"🔊 Voice: {voice_label}. Agar auto-play na ho to ▶ PLAY dabayein."
         )
     except Exception as exc:
         st.warning(
-            f"🔊 Voice output fail ({exc.__class__.__name__}) — internet "
-            "connection check karein (voice free Google service se aati hai). "
-            "Neeche sidebar mein VOICE TEST button se dobara try karein."
+            f"🔊 Voice output fail ({exc.__class__.__name__}): {str(exc)[:240]}. "
+            "Internet connection check karein."
         )
 
 
@@ -1450,12 +1721,12 @@ with st.sidebar:
 <div class="sbrand">
   <div class="sbrand-badge">👑</div>
   <div>
-    <div class="sbrand-title">PRO LAB</div>
+    <div class="sbrand-title">CYBER OPS</div>
     <div class="sbrand-sub">COMMANDER • AI COUNCIL</div>
   </div>
 </div>
 """, unsafe_allow_html=True)
-    st.caption("PERSONAL AI NEURAL OPERATIONS LAB")
+    st.caption("PERSONAL AI CYBER COMMAND CENTER")
     st.divider()
 
     st.markdown('<div class="slab">CONNECTION</div>', unsafe_allow_html=True)
@@ -1531,41 +1802,47 @@ with st.sidebar:
     st.markdown('<div class="slab">VOICE CONTROL</div>', unsafe_allow_html=True)
     st.session_state.voice_mode = st.checkbox(
         "🎙 VOICE INPUT (bol kar baat)", value=True,
-        help="Mic se record kar ke agents se baat karein. Pehli baar browser "
-             "mic permission mange ga — Allow karein.",
+        help="Mic se record kar ke agents se baat karein. Pehli baar browser mic permission maange ga.",
     )
     st.session_state.auto_speak = st.checkbox(
         "🔊 AUTO SPEAK (jawab voice mein)", value=True,
-        help="Har reply ke baad voice audio play hoga (gTTS — free, koi key nahi).",
+        help="Har AI reply selected language ki voice mein suna jayega.",
     )
-    stt_pick = st.selectbox(
-        "MIC LANGUAGE", list(STT_LANGUAGE_OPTIONS.keys()), index=0,
-        help="Google free speech service. 1 minute tak ki clips best result deti hain.",
+    response_mode = st.selectbox(
+        "🗣 REPLY LANGUAGE / VOICE",
+        ["Pakistani Urdu", "English"],
+        index=0,
+        key="response_language",
+        help="Urdu select karein to Urdu script + Pakistani female voice. English select karein to English reply + English female voice.",
     )
-    st.session_state.stt_lang = STT_LANGUAGE_OPTIONS[stt_pick]
-    tts_pick = st.selectbox(
-        "REPLY VOICE", list(TTS_LANGUAGE_OPTIONS.keys()), index=0,
-        help="Roman Urdu text English voice se saaf parha jata hai.",
-    )
-    st.session_state.tts_lang = TTS_LANGUAGE_OPTIONS[tts_pick]
-    if sr_lib is None or gTTS is None:
+    st.session_state.stt_lang = "en-US" if response_mode == "English" else "ur-PK"
+    if response_mode == "English":
+        speaker_caption = "Aria (English female)" if edge_tts is not None else "Google TTS English fallback"
+        st.caption(f"🎙 Mic: English • 🔊 Speaker: {speaker_caption}")
+    else:
+        speaker_caption = "Uzma (Pakistani Urdu female)" if edge_tts is not None else "Google TTS Urdu fallback"
+        st.caption(f"🎙 Mic: Urdu (Pakistan) • 🔊 Speaker: {speaker_caption}")
+    if sr_lib is None or (edge_tts is None and gTTS is None):
         missing = []
         if sr_lib is None:
             missing.append("SpeechRecognition")
-        if gTTS is None:
-            missing.append("gtts")
+        if edge_tts is None and gTTS is None:
+            missing.append("edge-tts or gtts")
         st.warning(
             "VOICE BAND: ye packages install nahi hain — `pip install "
             + " ".join(missing)
             + "` run karein, phir app restart karein."
         )
     else:
-        st.caption("🎙 Mic + 🔊 Speaker dono ready hain.")
+        engine_name = "Edge Neural TTS" if edge_tts is not None else "Google TTS fallback"
+        st.caption(f"🎙 Mic ready • 🔊 {engine_name} ready")
         if st.button("🔊 VOICE TEST karein", use_container_width=True):
-            render_voice_out(
-                "Voice system ready. All agents standing by, Commander.",
-                autoplay=True,
+            sample = (
+                "السلام علیکم کمانڈر۔ آپ کا وائس سسٹم تیار ہے۔"
+                if response_mode != "English"
+                else "Hello Commander. Your English voice system is ready."
             )
+            render_voice_out(sample, autoplay=True)
         with st.expander("🩺 VOICE DOCTOR — masla pakdein"):
             st.caption("Ek click mein poora voice system check hoga.")
             if st.button("DOCTOR CHALAO", use_container_width=True):
@@ -1580,12 +1857,12 @@ with st.sidebar:
                         "- **Mic input (audio_input):** NAHI HAI — "
                         "`pip install -U streamlit` karein (1.40+ chahiye)"
                     )
-                if gTTS is None:
-                    st.markdown(
-                        "- **gtts (speaker):** NAHI HAI — `pip install gtts` karein"
-                    )
+                if edge_tts is not None:
+                    st.markdown("- **Edge Neural TTS:** READY — Pakistani/English female voices")
+                elif gTTS is not None:
+                    st.markdown("- **Edge Neural TTS:** not installed; Google TTS fallback READY")
                 else:
-                    st.markdown("- **gtts (speaker):** READY")
+                    st.markdown("- **TTS speaker:** NOT READY — `pip install edge-tts gTTS` karein")
                 if sr_lib is None:
                     st.markdown(
                         "- **SpeechRecognition (mic samajhne ke liye):** NAHI HAI — "
@@ -1593,22 +1870,25 @@ with st.sidebar:
                     )
                 else:
                     st.markdown("- **SpeechRecognition (mic):** READY")
-                if gTTS is not None:
+                if edge_tts is not None or gTTS is not None:
                     try:
-                        _b = tts_audio_bytes("Doctor test one two three", "en")
+                        _sample = (
+                            "السلام علیکم۔ یہ اردو آواز کا ٹیسٹ ہے۔"
+                            if response_mode != "English"
+                            else "This is an English voice test."
+                        )
+                        _b = tts_audio_bytes(_sample)
                         st.markdown(
-                            f"- **Google TTS service:** CHAL RAHI HAI "
-                            f"(test clip {len(_b)} bytes bani)"
+                            f"- **Selected TTS service:** READY (test clip {len(_b)} bytes)"
                         )
                     except Exception as _e:
                         st.markdown(
-                            f"- **Google TTS service:** FAIL — "
+                            f"- **Selected TTS service:** FAIL — "
                             f"`{_e.__class__.__name__}` — internet/proxy check karein"
                         )
                 st.caption(
-                    "Sab READY hai lekin awaaz nahi aati? Reply ke sath aane wale "
-                    "player ka ▶ PLAY button dabayein — browser pehli dafa click "
-                    "mangta hai, us ke baad auto-speak khud chalta hai."
+                    "Urdu reply Urdu script mein generate hota hai aur Uzma neural voice se bola jata hai. "
+                    "English select karne par reply aur voice dono English ho jate hain. Browser auto-play block kare to ▶ PLAY dabayein."
                 )
 
     st.divider()
@@ -1647,7 +1927,7 @@ with st.sidebar:
 # ================= HEADER =================
 
 voice_pill = (
-    '<span class="spill sp-cyan"><i></i>🎙 VOICE ON</span>'
+    f'<span class="spill sp-cyan"><i></i>🎙 {st.session_state.get("response_language", "Pakistani Urdu").upper()} VOICE</span>'
     if st.session_state.get("voice_mode", True)
     else '<span class="spill sp-gray"><i></i>🎙 VOICE OFF</span>'
 )
@@ -1659,14 +1939,14 @@ with head_l:
   <div class="brand">
     <div class="brand-badge">👑</div>
     <div>
-      <div class="brand-title">COMMANDER <b>GOLD LAB</b></div>
-      <div class="brand-sub">ROYAL COMMAND SUITE • AI COUNCIL DIVISION</div>
+      <div class="brand-title">COMMANDER <b>AI COUNCIL</b></div>
+      <div class="brand-sub">NEURAL COMMAND INTERFACE • CYBER OPERATIONS</div>
       <div class="pillrow">
         {status_pill(st.session_state.task_status)}
         {voice_pill}
         <span class="spill sp-green"><i></i>TEAM 4/4 ONLINE</span>
         <span class="spill sp-gray"><i></i>{current_model()[:22]}</span>
-        <span class="spill sp-cyan"><i></i>{APP_VERSION} GOLD BUILD</span>
+        <span class="spill sp-cyan"><i></i>{APP_VERSION} CYBER BUILD</span>
       </div>
     </div>
   </div>
@@ -1683,7 +1963,7 @@ ticker_items = [
     f"MODEL :: {current_model()[:28]}",
     f"VOICE LINK :: {'ARMED' if st.session_state.get('voice_mode', True) else 'MUTED'}",
     f"REPORTS DELIVERED :: {st.session_state.reports_generated}",
-    f"BUILD {APP_VERSION} GOLD LAB",
+    f"BUILD {APP_VERSION} NEON CYBER",
 ]
 _tk = "".join(f'<span class="tk-item"><i></i>{t}</span>' for t in ticker_items)
 st.markdown(
@@ -1693,8 +1973,8 @@ st.markdown(
 
 # ---- VOICE SYSTEM ALERT (agar voice packages missing hon to upar bara banner) ----
 _voice_missing = []
-if gTTS is None:
-    _voice_missing.append("gtts")
+if edge_tts is None and gTTS is None:
+    _voice_missing.append("edge-tts or gtts")
 if sr_lib is None:
     _voice_missing.append("SpeechRecognition")
 if _voice_missing:
@@ -1703,7 +1983,7 @@ if _voice_missing:
         + " ".join(_voice_missing)
         + "`  \n**Hal (PC par):** project folder mein CMD kholein → "
         "`venv\\Scripts\\activate` → `pip install " + " ".join(_voice_missing)
-        + "` → app restart (Ctrl+C, phir `streamlit run app_upgraded.py`). "
+        + "` → app restart (Ctrl+C, phir `streamlit run app.py`). "
         "**YA asaan tareeqa:** `install_voice_fix.bat` ko project folder mein "
         "copy kar ke double-click karein — sab khud install ho jayega."
     )
@@ -2478,7 +2758,7 @@ with tabs[4]:
 
 st.divider()
 st.markdown(
-    f"<div class='foot'>COMMANDER GOLD LAB {APP_VERSION} <span>•</span> "
+    f"<div class='foot'>COMMANDER NEON CYBER {APP_VERSION} <span>•</span> "
     f"NEURAL OPS <span>•</span> TEAMWORK <span>•</span> AUTHORITY <span>•</span> INTELLIGENCE</div>",
     unsafe_allow_html=True,
 )
