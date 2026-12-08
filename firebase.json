@@ -1,0 +1,19 @@
+{
+  "hosting": {
+    "public": "web",
+    "rewrites": [
+      {
+        "source": "**",
+        "run": {
+          "serviceId": "ai-council",
+          "region": "asia-southeast1"
+        }
+      }
+    ],
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ]
+  }
+}

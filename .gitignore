@@ -1,0 +1,43 @@
+# ===== COMMANDER AI PRO LAB — GitHub upload ke liye =====
+# YEH SAB KABHI GITHUB PAR UPLOAD NA KAREIN:
+
+# 🔥 API KEY (sabse important — key leak ho gayi to OpenRouter par revoke karein)
+.env
+*.env
+**/.env
+
+# 🔥 Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# 🔥 Virtual environments (bohat heavy, upload ki zaroorat nahi)
+venv/
+venv312/
+env/
+
+# 🔥 Local data / logs (cloud par khud ban jayenge)
+council_data/
+logs/
+security.log
+*.log
+
+# 🔥 Purane backups aur test files
+backup_v2_original/
+*.bak
+
+# 🔥 Voice test clips (app ke chalane ki zaroorat nahi)
+*.mp3
+*.wav
+voice/
+
+# 🔥 IDE / OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# 🔥 Firebase build cache
+.firebase/
+firebase-debug.log
+.firebase-hosting-*
